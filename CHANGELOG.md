@@ -30,6 +30,9 @@ The episodes of a dataset as they were recorded, in the Analysis step.
   the critics job holds; once that job is gone the viewer says so. The spec
   wizard and the analysis share one camera player (`EpisodeCameras`) and one
   video proxy (`videoResponse`).
+- Fix: an invitation code no longer counts as expired too early on a server
+  east of UTC. Its expiry is stored as UTC without a zone and is now read
+  back as UTC, not as local time.
 
 ## 0.14.0
 
