@@ -32,6 +32,19 @@ export class CriticsError extends Error {
   }
 }
 
+/** GET /jobs/{id}/episodes/{ep}/frames: the values as stored, nothing judged */
+export interface CriticsEpisodeFrames {
+  episode: number;
+  fps: number;
+  frames: number;
+  /** seconds since the start of the episode, one per frame; null when the dataset keeps none */
+  timestamp: number[] | null;
+  /** which state feature a commanded action feature belongs to, as the critics read the robot */
+  pairs: { state: string; action: string; kind: string; arm: string | null; active: boolean }[];
+  /** every numeric feature: its dimension names and one row per frame (null where a value is missing) */
+  features: { key: string; names: string[]; values: (number | null)[][] }[];
+}
+
 /** GET /health */
 export interface CriticsHealth {
   status: string;
@@ -545,6 +558,10 @@ export const criticsClient = {
     request(`/jobs/${encodeURIComponent(jobId)}/episodes/${episode}/video?camera=${encodeURIComponent(camera)}`, {
       headers: range ? { range } : {},
     }),
+
+  /** The recorded numbers of one episode of a job's dataset, frame by frame, with the state/action pairs. */
+  episodeFrames: (jobId: string, episode: number) =>
+    json<CriticsEpisodeFrames>(`/jobs/${encodeURIComponent(jobId)}/episodes/${episode}/frames`),
 
   /** Any artifact of a job (contact sheets, composites, csv), streamed through. */
   file: (jobId: string, path: string) => request(`/jobs/${encodeURIComponent(jobId)}/files/${path.split("/").map(encodeURIComponent).join("/")}`),

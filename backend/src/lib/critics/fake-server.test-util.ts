@@ -271,6 +271,23 @@ export function startFakeCritics(): FakeCritics {
           );
           return json({ ...current.report, episodes, dataset_episodes: 200, dataset_name: job.dataset, spec_name: typeof job.spec === "string" ? job.spec : report.spec_name });
         }
+        const frames = /^\/episodes\/(\d+)\/frames$/.exec(rest);
+        if (frames) {
+          // a deleted job took its working copy of the dataset with it, the way the real service answers
+          if (state.deleted.includes(job.id)) return json({ detail: "the job holds no dataset (not prepared yet, or already removed)" }, 409);
+          const pose = (x: number) => [x, 0.1, 0.2];
+          return json({
+            episode: Number(frames[1]),
+            fps: 30,
+            frames: 3,
+            timestamp: [0, 0.033333, 0.066667],
+            pairs: [{ state: "observation.state.arm", action: "action.arm", kind: "cartesian", arm: null, active: true }],
+            features: [
+              { key: "observation.state.arm", names: ["x", "y", "z"], values: [pose(0), pose(0.01), pose(0.02)] },
+              { key: "action.arm", names: ["x", "y", "z"], values: [pose(0.005), pose(0.015), [null, 0.1, 0.2]] },
+            ],
+          });
+        }
         const videos = /^\/episodes\/(\d+)\/videos$/.exec(rest);
         if (videos) return json([{ camera: "observation.images.front", available: true, from_s: null, to_s: null }]);
         if (/^\/episodes\/\d+\/video$/.test(rest)) {

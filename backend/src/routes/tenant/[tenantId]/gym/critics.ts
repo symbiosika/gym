@@ -15,6 +15,9 @@
  *   GET /tenant/:tenantId/gym/datasets/:id/report.html     the visual report (proxied)
  *   GET /tenant/:tenantId/gym/datasets/:id/markdown?detail the AI-readable Markdown (proxied)
  *   GET /tenant/:tenantId/gym/datasets/:id/files/*         contact sheets, composites, csv (proxied)
+ *   GET /tenant/:tenantId/gym/datasets/:id/episodes/:episode/videos         the camera videos of an episode
+ *   GET /tenant/:tenantId/gym/datasets/:id/episodes/:episode/video?camera   one of them, streamed (range requests)
+ *   GET /tenant/:tenantId/gym/datasets/:id/episodes/:episode/frames         its recorded numbers, frame by frame
  */
 import type { SymbiosikaFrameworkHonoApp } from "@framework/types";
 import { authAndSetUsersInfo, checkUserPermission } from "@framework/lib/utils/hono-middlewares";
@@ -26,8 +29,8 @@ import { criticsBaseUrl, criticsClient } from "../../../../lib/critics/client";
 import { reportHtmlOf, reportMarkdownOf } from "../../../../lib/critics/report-copy";
 import { deleteSpec, getSpec, hardCritics, listSpecs, saveSpecText, specTemplate, uploadSpec } from "../../../../lib/critics/specs";
 import { specUsage } from "../../../../lib/gym/skills";
-import { getDatasetRow, setFindingOverrides, setVlmFailureAck } from "../../../../lib/gym/datasets";
-import { actorOf, ok, tenantIdParam, tenantParam, toHttpError } from "./_shared";
+import { datasetEpisodeFrames, datasetEpisodeVideo, datasetEpisodeVideos, getDatasetRow, setFindingOverrides, setVlmFailureAck } from "../../../../lib/gym/datasets";
+import { actorOf, cameraQuery, episodeParam, ok, tenantIdParam, tenantParam, toHttpError, videoResponse } from "./_shared";
 
 /**
  * The critics render the report's links to its artifacts (report.md, the csv
@@ -202,6 +205,37 @@ export default function defineCriticsRoutes(app: SymbiosikaFrameworkHonoApp, API
           status: 200,
           headers: { "Content-Type": upstream.headers.get("content-type") ?? "application/octet-stream", "Cache-Control": "private, max-age=300" },
         });
+      } catch (e) { throw toHttpError(e); }
+    });
+
+  // the episodes of a dataset as recorded, from the copy the critics job holds: to look at, nothing is judged
+  app.get(`${dsBase}/:id/episodes/:episode/videos`, ...guard,
+    describeRoute({ tags: ["gym"], summary: "The camera videos of an episode of a dataset", responses: ok }),
+    validator("param", episodeParam), isTenantMember,
+    async (c) => {
+      try {
+        const { tenantId, id, episode } = c.req.valid("param");
+        return c.json(await datasetEpisodeVideos(tenantId, id, episode));
+      } catch (e) { throw toHttpError(e); }
+    });
+
+  app.get(`${dsBase}/:id/episodes/:episode/video`, ...guard,
+    describeRoute({ tags: ["gym"], summary: "One camera video of an episode of a dataset, streamed with range requests", responses: ok }),
+    validator("param", episodeParam), validator("query", cameraQuery), isTenantMember,
+    async (c) => {
+      try {
+        const { tenantId, id, episode } = c.req.valid("param");
+        return videoResponse(await datasetEpisodeVideo(tenantId, id, episode, c.req.valid("query").camera, c.req.header("range")));
+      } catch (e) { throw toHttpError(e); }
+    });
+
+  app.get(`${dsBase}/:id/episodes/:episode/frames`, ...guard,
+    describeRoute({ tags: ["gym"], summary: "The recorded numbers of an episode of a dataset, frame by frame, with the state/action pairs", responses: ok }),
+    validator("param", episodeParam), isTenantMember,
+    async (c) => {
+      try {
+        const { tenantId, id, episode } = c.req.valid("param");
+        return c.json(await datasetEpisodeFrames(tenantId, id, episode));
       } catch (e) { throw toHttpError(e); }
     });
 }

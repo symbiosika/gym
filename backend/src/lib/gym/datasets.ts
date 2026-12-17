@@ -362,6 +362,33 @@ export async function getDatasetRow(tenantId: string, id: string): Promise<Datas
   return (await upgradeStaleSummaries([await syncDataset(rows[0])]))[0]!;
 }
 
+/**
+ * The critics job that holds a dataset's working copy, to look at its episodes:
+ * their camera videos and recorded numbers. The critics keep the copy only as
+ * long as the job (a new analysis or a redeploy ends it); then they answer 404
+ * or 409, which the route passes on as it is.
+ */
+async function jobHoldingDataset(tenantId: string, id: string): Promise<string> {
+  const row = await getDatasetRow(tenantId, id);
+  if (!row.criticsJobId) throw new NotFoundError("Critics run");
+  return row.criticsJobId;
+}
+
+/** The camera videos of one episode of a dataset. */
+export async function datasetEpisodeVideos(tenantId: string, id: string, episode: number) {
+  return criticsClient.episodeVideos(await jobHoldingDataset(tenantId, id), episode);
+}
+
+/** One camera video of an episode of a dataset, streamed; `range` lets the player seek. */
+export async function datasetEpisodeVideo(tenantId: string, id: string, episode: number, camera: string, range?: string | null): Promise<Response> {
+  return criticsClient.episodeVideo(await jobHoldingDataset(tenantId, id), episode, camera, range);
+}
+
+/** The recorded numbers of an episode of a dataset, frame by frame, as the critics read them. */
+export async function datasetEpisodeFrames(tenantId: string, id: string, episode: number) {
+  return criticsClient.episodeFrames(await jobHoldingDataset(tenantId, id), episode);
+}
+
 export async function getDataset(tenantId: string, id: string): Promise<DatasetView> {
   const row = await getDatasetRow(tenantId, id);
   const eps = await getDb().select().from(episodes).where(eq(episodes.datasetId, id)).orderBy(asc(episodes.index));

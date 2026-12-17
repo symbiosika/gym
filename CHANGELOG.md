@@ -10,6 +10,27 @@ raises it, and its merge is tagged `v<version>`:
 
 The versions before 0.9.0 were given afterwards, one per merged pull request.
 
+## 0.15.0
+
+The episodes of a dataset as they were recorded, in the Analysis step.
+
+- "Look at the episodes" under each analysed dataset opens its episodes by
+  the verdict that counts (the person's over the critics'): the camera videos
+  with the stored numbers of every frame, scrubbed together (play, frame by
+  frame, keys). A trace draws one value over the episode, the measured state
+  solid and the commanded action dashed, in the colour of its arm; the
+  frame's values are grouped the way the critics pair state and action, the
+  working arm first; every frame as a table, and the episode as CSV.
+- The critics answer `GET /jobs/{id}/episodes/{ep}/frames`: every numeric
+  feature with its names and one row per frame, and the state/action pairs
+  with kind, arm and whether the job's spec has the arm working. Nothing is
+  judged there.
+- GYM passes it and the episode videos through for a dataset
+  (`GET datasets/:id/episodes/:episode/videos|video|frames`), from the copy
+  the critics job holds; once that job is gone the viewer says so. The spec
+  wizard and the analysis share one camera player (`EpisodeCameras`) and one
+  video proxy (`videoResponse`).
+
 ## 0.14.0
 
 Shortcuts over the selection, and prompts that fit what was picked.

@@ -50,7 +50,7 @@ import {
   startTest,
   updateSpecDraft,
 } from "../../../../lib/gym/spec-drafts";
-import { actorOf, ok, tenantIdParam, tenantParam, toHttpError } from "./_shared";
+import { actorOf, cameraQuery, episodeParam, ok, tenantIdParam, tenantParam, toHttpError, videoResponse } from "./_shared";
 
 const beginUploadSchema = v.object({
   fileName: v.pipe(v.string(), v.minLength(1), v.maxLength(300)),
@@ -72,14 +72,6 @@ const chunkParam = v.object({
 
 const runQuery = v.object({ run: v.optional(v.picklist(RUNS), "analysis") });
 
-const episodeParam = v.object({
-  tenantId: v.pipe(v.string(), v.uuid()),
-  id: v.pipe(v.string(), v.uuid()),
-  episode: v.pipe(v.string(), v.regex(/^\d{1,7}$/), v.transform(Number)),
-});
-
-/** The headers of a video answer a player needs to seek, passed on as the critics sent them. */
-const VIDEO_HEADERS = ["content-type", "content-length", "content-range", "accept-ranges"] as const;
 
 export default function defineSpecDraftRoutes(app: SymbiosikaFrameworkHonoApp, API_BASE_PATH = "") {
   const base = `${API_BASE_PATH}/tenant/:tenantId/gym/spec-drafts`;
@@ -216,17 +208,11 @@ export default function defineSpecDraftRoutes(app: SymbiosikaFrameworkHonoApp, A
 
   app.get(`${base}/:id/episodes/:episode/video`, ...guard,
     describeRoute({ tags: ["gym"], summary: "One camera video of an episode of the sample, streamed with range requests", responses: ok }),
-    validator("param", episodeParam), validator("query", v.object({ camera: v.pipe(v.string(), v.minLength(1), v.maxLength(300)) })), isTenantMember,
+    validator("param", episodeParam), validator("query", cameraQuery), isTenantMember,
     async (c) => {
       try {
         const { tenantId, id, episode } = c.req.valid("param");
-        const upstream = await episodeVideo(tenantId, id, episode, c.req.valid("query").camera, c.req.header("range"));
-        const headers = new Headers({ "Cache-Control": "private, max-age=300" });
-        for (const name of VIDEO_HEADERS) {
-          const value = upstream.headers.get(name);
-          if (value) headers.set(name, value);
-        }
-        return new Response(upstream.body, { status: upstream.status, headers });
+        return videoResponse(await episodeVideo(tenantId, id, episode, c.req.valid("query").camera, c.req.header("range")));
       } catch (e) { throw toHttpError(e); }
     });
 

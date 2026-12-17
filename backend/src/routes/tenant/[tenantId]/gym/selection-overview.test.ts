@@ -1,6 +1,7 @@
 /**
  * The skill's episodes as datasets: the overview with its figures, a dataset
- * taken in and out of the selection, and the unfiltered export.
+ * taken in and out of the selection, the unfiltered export, and one episode
+ * looked at as recorded (its videos and numbers, from the critics' copy).
  *   bun run test:local ./src/routes/tenant/[tenantId]/gym/selection-overview.test.ts
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
@@ -102,6 +103,38 @@ describe("The skill's episodes as datasets", () => {
     _GLOBAL_SERVER_CONFIG.basePath = originalBasePath;
     delete process.env.CRITICS_URL;
     await cleanup().catch((error) => console.warn("afterAll cleanup failed:", error));
+  });
+
+  test("an episode of a dataset is looked at as recorded: its camera videos and its numbers, from the critics' copy", async () => {
+    const ep = `${base}/datasets/${datasetId}/episodes/2`;
+    const auth = { Authorization: `Bearer ${token}` };
+    const cams = await testFetcher.get(app, `${ep}/videos`, token);
+    expect(cams.status).toBe(200);
+    expect(cams.jsonResponse[0]).toMatchObject({ camera: "observation.images.front", available: true });
+    // a player can seek in the video
+    const video = await app.request(`${ep}/video?camera=observation.images.front`, { headers: { ...auth, Range: "bytes=2-5" } });
+    expect(video.status).toBe(206);
+    expect(video.headers.get("content-range")).toBe("bytes 2-5/10");
+    expect(video.headers.get("accept-ranges")).toBe("bytes");
+    expect(new Uint8Array(await video.arrayBuffer())).toEqual(new Uint8Array([2, 3, 4, 5]));
+    expect((await app.request(`${ep}/video`, { headers: auth })).status).toBe(400);
+
+    // the numbers as stored, the state paired with its commanded action, a missing value as null
+    const frames = await testFetcher.get(app, `${ep}/frames`, token);
+    expect(frames.status).toBe(200);
+    expect(frames.jsonResponse).toMatchObject({ episode: 2, fps: 30, frames: 3, pairs: [{ state: "observation.state.arm", action: "action.arm" }] });
+    expect(frames.jsonResponse.features[1].values[2]).toEqual([null, 0.1, 0.2]);
+
+    expect((await testFetcher.get(app, `${base}/datasets/${datasetId}/episodes/x/frames`, token)).status).toBe(400);
+    expect((await testFetcher.get(app, `${ep}/frames`, undefined)).status).toBe(401);
+    expect((await testFetcher.get(app, `${ep}/frames`, token2)).status).toBe(403);
+
+    // once the critics job is gone, so is their copy: their answer is passed on, not turned into a gateway error
+    const [row] = await getDb().select({ jobId: datasets.criticsJobId }).from(datasets).where(eq(datasets.id, datasetId));
+    critics.deleted.push(row!.jobId!);
+    const gone = await testFetcher.get(app, `${ep}/frames`, token);
+    critics.deleted.pop();
+    expect(gone.status).toBe(409);
   });
 
   test("one row per dataset: where it is from, what is selected of it, and what the critics say about its spread", async () => {

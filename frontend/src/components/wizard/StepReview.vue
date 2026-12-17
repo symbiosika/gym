@@ -10,7 +10,9 @@ import CriticsSummaryView from '@/components/CriticsSummaryView.vue'
 import Button from '@/volt/Button.vue'
 import SecondaryButton from '@/volt/SecondaryButton.vue'
 import RolloutReview from '@/components/RolloutReview.vue'
+import EpisodeDataViewer from '@/components/EpisodeDataViewer.vue'
 import IconTrash from '~icons/carbon/trash-can'
+import IconView from '~icons/carbon/data-view'
 
 /**
  * Step 5: the critics' results for today's datasets. Runs still in progress
@@ -102,6 +104,8 @@ const opened = ref<Record<string, boolean>>({})
 const isOpen = (id: string, i: number) =>
   opened.value[id] ?? (props.block.datasets.length === 1 || i === props.block.datasets.length - 1)
 const toggleOpen = (id: string, i: number) => (opened.value[id] = !isOpen(id, i))
+/** the datasets whose episodes are open to look at, videos and numbers */
+const rawOpen = ref<Record<string, boolean>>({})
 
 const statusTone = (s: DatasetSummary['analysisStatus']) => (s === 'done' ? 'ok' : s === 'failed' ? 'bad' : 'warn')
 
@@ -313,6 +317,20 @@ async function removeDataset(id: string, name: string) {
         @changed="reloadBlock"
         @error="fail"
       />
+
+      <!-- the episodes as recorded: videos and numbers, opened on demand -->
+      <template v-if="d.analysisStatus === 'done' && d.criticsJobId && isOpen(d.id, i)">
+        <SecondaryButton
+          size="small"
+          class="mt-3"
+          :label="rawOpen[d.id] ? t('review.raw.close') : t('review.raw.open')"
+          :aria-expanded="!!rawOpen[d.id]"
+          @click="rawOpen[d.id] = !rawOpen[d.id]"
+        >
+          <template #icon><IconView class="size-4" /></template>
+        </SecondaryButton>
+        <EpisodeDataViewer v-if="rawOpen[d.id]" :tenant-id="tenantId" :dataset-id="d.id" />
+      </template>
     </section>
 
     <!-- the AI's advice on what to record again, asked for on demand -->

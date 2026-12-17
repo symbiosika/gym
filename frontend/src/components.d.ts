@@ -26,6 +26,8 @@ declare module 'vue' {
     DataTable: typeof import('./volt/DataTable.vue')['default']
     DatePicker: typeof import('./volt/DatePicker.vue')['default']
     Dialog: typeof import('./volt/Dialog.vue')['default']
+    EpisodeCameras: typeof import('./components/EpisodeCameras.vue')['default']
+    EpisodeDataViewer: typeof import('./components/EpisodeDataViewer.vue')['default']
     EpisodeList: typeof import('./components/specwizard/workbench/EpisodeList.vue')['default']
     EpisodePickField: typeof import('./components/specwizard/EpisodePickField.vue')['default']
     EpisodeTable: typeof import('./components/EpisodeTable.vue')['default']

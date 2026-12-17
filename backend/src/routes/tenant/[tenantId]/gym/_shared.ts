@@ -15,6 +15,28 @@ export const tenantIdParam = v.object({
   tenantId: v.pipe(v.string(), v.uuid()),
   id: v.pipe(v.string(), v.uuid()),
 });
+/** An episode of a dataset or a sample, by its number in the recording. */
+export const episodeParam = v.object({
+  tenantId: v.pipe(v.string(), v.uuid()),
+  id: v.pipe(v.string(), v.uuid()),
+  episode: v.pipe(v.string(), v.regex(/^\d{1,7}$/), v.transform(Number)),
+});
+/** Which camera video of an episode to play. */
+export const cameraQuery = v.object({ camera: v.pipe(v.string(), v.minLength(1), v.maxLength(300)) });
+
+/** The headers a player needs to seek in a video the critics stream. */
+const VIDEO_HEADERS = ["content-type", "content-length", "content-range", "accept-ranges"] as const;
+
+/** A camera video of the critics, streamed on with what lets a player seek (a range request answers 206). */
+export function videoResponse(upstream: Response): Response {
+  const headers = new Headers({ "Cache-Control": "private, max-age=300" });
+  for (const name of VIDEO_HEADERS) {
+    const value = upstream.headers.get(name);
+    if (value) headers.set(name, value);
+  }
+  return new Response(upstream.body, { status: upstream.status, headers });
+}
+
 export const langQuery = v.object({ lang: v.optional(v.picklist(["de", "en"]), "de") });
 
 export const ok = { 200: { description: "Successful response" } };

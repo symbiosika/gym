@@ -737,3 +737,38 @@ def test_a_report_is_rendered_from_report_json_without_its_job(client, synthetic
     md = client.post("/render/markdown?detail=summary", json=report)
     assert md.status_code == 200 and md.headers["content-type"].startswith("text/markdown")
     assert client.post("/render/report.html", json={"not": "a report"}).status_code == 422
+
+
+def test_episode_frames_of_a_job_pair_state_with_action(client, two_arm_dataset):
+    """A person looks at the recorded numbers of an episode beside its videos, grouped as the critics read them."""
+    spec = {"name": "two_arm_frames", "task": {"instruction": "pick"}, "soft_critics": {"enabled": False}}
+    assert client.put("/specs/two_arm_frames", json=spec).status_code == 200
+    r = client.post(
+        "/jobs",
+        json={
+            "dataset": str(two_arm_dataset),
+            "spec": "two_arm_frames",
+            "spec_overrides": {"robot": {"active_arms": ["right"]}},
+            "options": {"workers": 1, "run_soft": False, "contact_sheets": False, "max_episodes": 1},
+        },
+    )
+    job = r.json()["job_id"]
+    assert _wait(client, job)["status"] == "done"
+
+    body = client.get(f"/jobs/{job}/episodes/0/frames").json()
+    n = body["frames"]
+    assert n > 0 and body["fps"] > 0 and len(body["timestamp"]) == n
+    keys = {f["key"]: f for f in body["features"]}
+    assert not {"timestamp", "frame_index", "episode_index", "index", "task_index"} & set(keys)
+    for f in body["features"]:
+        assert len(f["values"]) == n and all(len(row) == len(f["names"]) for row in f["values"])
+    pairs = {p["state"]: p for p in body["pairs"]}
+    right = pairs["observation.state.bot.right_wrist"]
+    assert right["action"] == "action.bot.right_wrist" and right["arm"] == "right" and right["active"]
+    assert (
+        pairs["observation.state.bot.left_wrist"]["active"] is False
+    )  # the job's spec says only the right arm works
+    assert all(p["state"] in keys and p["action"] in keys for p in body["pairs"])
+
+    assert client.get(f"/jobs/{job}/episodes/999/frames").status_code == 404
+    assert client.get("/jobs/nope/episodes/0/frames").status_code == 404
