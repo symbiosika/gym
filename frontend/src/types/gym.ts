@@ -1145,6 +1145,21 @@ export interface SampleVideo {
   to_s: number | null
 }
 
+/**
+ * The recorded numbers of one episode as stored, frame by frame (GET datasets/:id/episodes/:n/frames).
+ * Nothing is judged: the critics read the values and say which state a commanded action belongs to.
+ */
+export interface EpisodeFrames {
+  episode: number
+  fps: number
+  frames: number
+  /** seconds since the start of the episode, one per frame; null when the dataset keeps none */
+  timestamp: number[] | null
+  pairs: { state: string; action: string; kind: string; arm: string | null; active: boolean }[]
+  /** every numeric feature: its dimension names and one row per frame (null where a value is missing) */
+  features: { key: string; names: string[]; values: (number | null)[][] }[]
+}
+
 export interface SampleReport {
   dataset_name: string
   spec: Record<string, unknown>

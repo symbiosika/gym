@@ -37,6 +37,7 @@ import type {
   RolloutsView,
   SampleReport,
   SampleVideo,
+  EpisodeFrames,
   SelectionChange,
   SelectionOverview,
   SelectionView,
@@ -51,6 +52,11 @@ import type {
 } from '@/types/gym'
 
 const base = (tenantId: string) => `/api/v1/tenant/${tenantId}/gym`
+
+/** The address a <video> plays for one camera of an episode; a window inside a packed file is added as a media fragment. */
+const videoUrl = (episodeUrl: string, video: SampleVideo) =>
+  `${episodeUrl}/video?camera=${encodeURIComponent(video.camera)}` +
+  (video.from_s != null ? `#t=${video.from_s},${video.to_s ?? ''}` : '')
 const PUBLIC = '/api/v1/public/gym'
 
 const query = (params: Record<string, string | number | boolean | undefined | null>) => {
@@ -489,10 +495,8 @@ export const gymApi = {
     fetcher.post<SpecDraftView>(`${base(t)}/spec-drafts/${id}/episodes`, { episodes }),
   specEpisodeVideos: (t: string, id: string, episode: number) =>
     fetcher.get<SampleVideo[]>(`${base(t)}/spec-drafts/${id}/episodes/${episode}/videos`),
-  /** The address a <video> plays; a window inside a packed file is added as a media fragment. */
   specEpisodeVideoUrl: (t: string, id: string, episode: number, video: SampleVideo) =>
-    `${base(t)}/spec-drafts/${id}/episodes/${episode}/video?camera=${encodeURIComponent(video.camera)}` +
-    (video.from_s != null ? `#t=${video.from_s},${video.to_s ?? ''}` : ''),
+    videoUrl(`${base(t)}/spec-drafts/${id}/episodes/${episode}`, video),
   deleteSpecDraft: (t: string, id: string) => fetcher.delete<void>(`${base(t)}/spec-drafts/${id}`),
   /** Upload the sample dataset of a draft in chunks; the analysis in auto mode starts when it is complete. */
   uploadSpecSample: (t: string, id: string, file: File, onProgress: (percent: number) => void, handle: UploadHandle = {}) =>
@@ -514,6 +518,13 @@ export const gymApi = {
   datasetReportUrl: (t: string, id: string) => `${base(t)}/datasets/${id}/report.html`,
   datasetFileUrl: (t: string, id: string, path: string) => `${base(t)}/datasets/${id}/files/${path}`,
   dataset: (t: string, id: string) => fetcher.get<DatasetView>(`${base(t)}/datasets/${id}`),
+  /** an episode of a dataset as recorded, from the copy its critics job holds: the camera videos, one to play, the numbers */
+  datasetEpisodeVideos: (t: string, id: string, episode: number) =>
+    fetcher.get<SampleVideo[]>(`${base(t)}/datasets/${id}/episodes/${episode}/videos`),
+  datasetEpisodeVideoUrl: (t: string, id: string, episode: number, video: SampleVideo) =>
+    videoUrl(`${base(t)}/datasets/${id}/episodes/${episode}`, video),
+  datasetEpisodeFrames: (t: string, id: string, episode: number) =>
+    fetcher.get<EpisodeFrames>(`${base(t)}/datasets/${id}/episodes/${episode}/frames`),
   /** a person has seen that the language model did not judge the dataset, or takes that back */
   setVlmFailureAck: (t: string, id: string, acknowledged: boolean) =>
     fetcher.put<DatasetView>(`${base(t)}/datasets/${id}/vlm-failure-ack`, { acknowledged }),

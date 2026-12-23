@@ -27,9 +27,18 @@ export interface InvitationCodeView extends InvitationCodesSelect {
   usable: boolean;
 }
 
+/**
+ * `expires_at` is a timestamp without time zone that holds UTC: it is written
+ * from an ISO string, whose zone Postgres drops, and the cron compares it with
+ * UTC. Read back it carries no zone, so it is read as UTC too; `new Date()`
+ * would take it as local time and, east of UTC, expire a code hours early.
+ */
+const utcMillis = (ts: string): number =>
+  Date.parse(/(z|[+-]\d\d:?\d\d)$/i.test(ts) ? ts : `${ts.replace(" ", "T")}Z`);
+
 const toView = (row: InvitationCodesSelect): InvitationCodeView => ({
   ...row,
-  usable: row.isActive && (!row.expiresAt || new Date(row.expiresAt).getTime() > Date.now()),
+  usable: row.isActive && (!row.expiresAt || utcMillis(row.expiresAt) > Date.now()),
 });
 
 export async function listInvitationCodes(tenantId: string): Promise<InvitationCodeView[]> {

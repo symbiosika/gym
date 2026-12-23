@@ -56,11 +56,9 @@ const { t, te } = useI18n()
 // ------------------------------------------------------------------ video
 const videos = ref<SampleVideo[]>([])
 const camera = ref('')
-const videoError = ref(false)
 watch(
   () => props.episode,
   async (episode) => {
-    videoError.value = false
     try {
       videos.value = (await gymApi.specEpisodeVideos(props.tenantId, props.draft.id, episode)).filter((v) => v.available)
     } catch {
@@ -73,15 +71,7 @@ watch(
   },
   { immediate: true },
 )
-const current = computed(() => videos.value.find((v) => v.camera === camera.value) ?? null)
-const src = computed(() =>
-  current.value ? gymApi.specEpisodeVideoUrl(props.tenantId, props.draft.id, props.episode, current.value) : '',
-)
-const cameraName = (key: string) =>
-  key
-    .split('.')
-    .filter((p) => !['observation', 'images', 'video', 'color', 'addons'].includes(p))
-    .pop() ?? key
+const videoUrl = (video: SampleVideo) => gymApi.specEpisodeVideoUrl(props.tenantId, props.draft.id, props.episode, video)
 const sheet = computed(() => gymApi.specDraftSheetUrl(props.tenantId, props.draft.id, props.episode))
 
 // -------------------------------------------------------------- questions
@@ -177,38 +167,13 @@ const open = ref<string | null>(null)
 <template>
   <div class="flex min-w-0 flex-col gap-4">
     <!-- the videos -->
-    <div>
-      <div v-if="videos.length > 1" class="mb-2 flex flex-wrap gap-1">
-        <button
-          v-for="v in videos"
-          :key="v.camera"
-          type="button"
-          class="cursor-pointer rounded-md border px-2 py-0.5 text-xs capitalize"
-          :class="
-            v.camera === camera ? 'border-primary bg-primary/10 text-primary' : 'border-surface-300 dark:border-surface-700'
-          "
-          :title="v.camera"
-          @click="camera = v.camera"
-        >
-          {{ cameraName(v.camera).replace(/_/g, ' ') }}
-        </button>
-      </div>
-      <video
-        v-if="src && !videoError"
-        :key="src"
-        :src="src"
-        controls
-        autoplay
-        muted
-        loop
-        playsinline
-        class="max-h-[50vh] w-full rounded-lg bg-black object-contain"
-        @error="videoError = true"
-      />
-      <div v-else class="max-w-xl">
-        <SampleSheet :src="sheet" :episode="episode" :caption="t('specWizard.bench.noVideo')" />
-      </div>
-    </div>
+    <EpisodeCameras v-model:camera="camera" :videos="videos" :src="videoUrl" native>
+      <template #fallback>
+        <div class="max-w-xl">
+          <SampleSheet :src="sheet" :episode="episode" :caption="t('specWizard.bench.noVideo')" />
+        </div>
+      </template>
+    </EpisodeCameras>
 
     <!-- the verdict in one sentence, and the person's word -->
     <div v-if="row" class="flex flex-col gap-1">

@@ -20,6 +20,8 @@ GET  /jobs/{id}/markdown           self-contained AI-readable markdown (?detail=
 GET  /jobs/{id}/selection          include/review/exclude lists + why each episode was filtered
 GET  /jobs/{id}/episodes/{ep}      one episode's results
 GET  /jobs/{id}/episodes/{ep}/markdown   one episode as AI-readable markdown
+GET  /jobs/{id}/episodes/{ep}/videos     the camera videos of an episode (GET .../video?camera= plays one)
+GET  /jobs/{id}/episodes/{ep}/frames     the recorded numbers of an episode, frame by frame, with the state/action pairs
 GET  /jobs/{id}/files/{path}       any artifact (csv, sheets, composites)
 POST /render/report.html           a report.json in the body -> the visual report, no job needed (?top=5)
 POST /render/markdown              a report.json in the body -> the AI-readable markdown (?detail=...)
@@ -811,6 +813,62 @@ def job_episode_video(job_id: str, episode: int, camera: str) -> FileResponse:
     if not path.is_file():
         raise HTTPException(404, "video file missing")
     return FileResponse(path, media_type="video/mp4")
+
+
+def _rows(arr: Any) -> list[list[float | None]]:
+    """A (N, D) array as rows of JSON numbers: six decimals, a missing value (NaN, inf) as null."""
+    import numpy as np
+
+    finite = np.isfinite(arr)
+    rounded = np.round(np.where(finite, arr, 0.0), 6).tolist()
+    if finite.all():
+        return rounded
+    return [
+        [v if ok else None for v, ok in zip(row, oks, strict=True)]
+        for row, oks in zip(rounded, finite, strict=True)
+    ]
+
+
+@app.get("/jobs/{job_id}/episodes/{episode}/frames")
+def job_episode_frames(job_id: str, episode: int) -> dict[str, Any]:
+    """
+    The recorded numbers of one episode of a job's dataset, frame by frame, to look at
+    beside its videos. Nothing is judged here: these are the values as stored.
+
+    `features` holds every numeric feature with its names and one row per frame.
+    `pairs` says which state feature a commanded action feature belongs to, with the
+    kind and arm the critics read from it, in the job's spec (`robot.action_state_pairs`,
+    `robot.active_arms`) or auto-detected as in a run. A feature in no pair is shown alone.
+    """
+    from ..dataset.features import detect_features
+
+    ds = _job_dataset(job_id)
+    if episode not in ds.episodes:
+        raise HTTPException(404, "episode not in dataset")
+    ep = ds.episode(episode)
+    spec_path = store.root / job_id / "spec.yaml"
+    spec = load_spec(spec_path) if spec_path.is_file() else CriticSpec(task=TaskSpec(instruction=""))
+    rf = detect_features(ds, spec, ep)
+
+    features = []
+    for key in ds.numeric_keys:
+        if not ep.has(key):  # bookkeeping columns (timestamp, index, ...) are not numeric_keys
+            continue
+        features.append({"key": key, "names": ep.names(key), "values": _rows(ep.array(key))})
+    shown = {f["key"] for f in features}
+    ts = ep.timestamps()
+    return {
+        "episode": episode,
+        "fps": ds.fps,
+        "frames": ep.length,
+        "timestamp": [round(float(t), 6) for t in ts] if ts is not None else None,
+        "pairs": [
+            {"state": p.state, "action": p.action, "kind": p.kind, "arm": p.arm, "active": p.active}
+            for p in rf.pairs
+            if p.state in shown and p.action in shown
+        ],
+        "features": features,
+    }
 
 
 @app.get("/jobs/{job_id}/files/{path:path}")
